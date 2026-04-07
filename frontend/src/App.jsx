@@ -29,7 +29,7 @@ function App() {
     if (!activeConfig) return;
 
     const updated = { ...activeConfig, ...newSettings };
-    
+
     // Update local state smoothly
     setConfigs(prev => ({ ...prev, [activePanel]: updated }));
 
@@ -45,15 +45,15 @@ function App() {
     fetch(`${API_URL}/source/capture`, { method: 'POST' })
       .then(res => res.json())
       .then(data => {
-        if(data.status === 'success') setSourceMode('image');
+        if (data.status === 'success') setSourceMode('image');
       })
       .catch(err => console.error("Error capturing webcam", err));
   };
 
   const uploadImage = (event) => {
     const file = event.target.files[0];
-    if(!file) return;
-    
+    if (!file) return;
+
     const formData = new FormData();
     formData.append('file', file);
 
@@ -63,7 +63,7 @@ function App() {
     })
       .then(res => res.json())
       .then(data => {
-        if(data.status === 'success') setSourceMode('image');
+        if (data.status === 'success') setSourceMode('image');
       })
       .catch(err => console.error("Error uploading image", err));
   };
@@ -72,7 +72,7 @@ function App() {
     fetch(`${API_URL}/source/video`, { method: 'POST' })
       .then(res => res.json())
       .then(data => {
-        if(data.status === 'success') setSourceMode('video');
+        if (data.status === 'success') setSourceMode('video');
       })
       .catch(err => console.error("Error resuming video", err));
   };
@@ -82,52 +82,52 @@ function App() {
       <div className="video-container">
         <header>
           <h1>
-            Intelligent Video Enhancement
+            Intelligent Image & Video Enhancement
             <span className={`mode-badge ${sourceMode}`}>
               {sourceMode === 'video' ? 'Live Video Mode' : 'Static Image Mode'}
             </span>
           </h1>
           <p>Real-time Computer Vision Pipeline Dashboard</p>
-          
+
           <div className="source-controls">
             <button className="source-btn" onClick={captureWebcam}>
               📸 Capture Webcam
             </button>
             <label className="source-btn">
               📁 Upload Image
-              <input type="file" accept="image/*" style={{display: 'none'}} onChange={uploadImage} />
+              <input type="file" accept="image/*" style={{ display: 'none' }} onChange={uploadImage} />
             </label>
             <button className={`source-btn ${sourceMode === 'video' ? 'active' : ''}`} onClick={resumeVideo}>
               ▶️ Resume Video
             </button>
           </div>
         </header>
-        
+
         <div className="video-grid">
-          <VideoPanel 
-            title="Original Input" 
-            streamUrl={`${API_URL}/video_feed/original`} 
-            isOriginal={true} 
+          <VideoPanel
+            title="Original Input"
+            streamUrl={`${API_URL}/video_feed/original`}
+            isOriginal={true}
           />
-          <VideoPanel 
-            title="Output Panel 1" 
-            streamUrl={`${API_URL}/video_feed/processed_1`} 
+          <VideoPanel
+            title="Output Panel 1"
+            streamUrl={`${API_URL}/video_feed/processed_1`}
             isActive={activePanel === 'processed_1'}
             onClick={() => setActivePanel('processed_1')}
           />
-          <VideoPanel 
-            title="Output Panel 2" 
-            streamUrl={`${API_URL}/video_feed/processed_2`} 
+          <VideoPanel
+            title="Output Panel 2"
+            streamUrl={`${API_URL}/video_feed/processed_2`}
             isActive={activePanel === 'processed_2'}
             onClick={() => setActivePanel('processed_2')}
           />
         </div>
       </div>
 
-      <ControlSidebar 
-        panelName={activePanel} 
-        config={configs[activePanel]} 
-        onChange={updateConfig} 
+      <ControlSidebar
+        panelName={activePanel}
+        config={configs[activePanel]}
+        onChange={updateConfig}
       />
     </div>
   );
