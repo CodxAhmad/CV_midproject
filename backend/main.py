@@ -1,7 +1,8 @@
-from fastapi import FastAPI, Response, Request
+from fastapi import FastAPI, Response, Request, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 import cv2
+import time
 from pydantic import BaseModel
 from typing import Dict, Any
 from video_processor import processor
@@ -20,7 +21,9 @@ def generate_frames(panel="original"):
     while True:
         original, proc1, proc2 = processor.get_frame()
         if original is None:
-            break
+            # Prevent the SSE connection from dropping by waiting and continuing
+            time.sleep(0.1)
+            continue
             
         frame_to_encode = original
         if panel == "processed_1":
@@ -54,3 +57,19 @@ async def update_config(panel: str, payload: Dict[str, Any]):
             processor.configs[panel][k] = v
         return {"status": "success", "config": processor.configs[panel]}
     return {"status": "error", "message": "Panel not found"}
+
+@app.post("/source/capture")
+async def capture_source():
+    success = processor.capture_webcam_image()
+    return {"status": "success" if success else "error"}
+
+@app.post("/source/upload")
+async def upload_source(file: UploadFile = File(...)):
+    contents = await file.read()
+    success = processor.set_upload_image(contents)
+    return {"status": "success" if success else "error"}
+
+@app.post("/source/video")
+async def video_source():
+    processor.set_video_mode()
+    return {"status": "success"}

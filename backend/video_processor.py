@@ -1,5 +1,6 @@
 import cv2
 import numpy as np
+import time
 
 def get_default_config():
     return {
@@ -34,6 +35,8 @@ def get_default_config():
 class VideoProcessor:
     def __init__(self, camera_index=0):
         self.camera_index = camera_index
+        self.mode = "video"
+        self.static_image = None
         self.cap = cv2.VideoCapture(self.camera_index)
         self.configs = {
             "processed_1": get_default_config(),
@@ -45,16 +48,40 @@ class VideoProcessor:
             self.cap.release()
 
     def apply_filters(self, frame, config):
-        if config["auto_enhance"]:
-            # Basic auto enhance heuristic
-            current = cv2.cvtColor(frame, cv2.COLOR_BGR2YUV)
-            current[:,:,0] = cv2.equalizeHist(current[:,:,0])
-            current = cv2.cvtColor(current, cv2.COLOR_YUV2BGR)
-            blur = cv2.GaussianBlur(current, (5, 5), 0)
-            current = cv2.addWeighted(current, 1.5, blur, -0.5, 0)
-            return current
-
         current = frame.copy()
+        
+        if config["auto_enhance"]:
+            # Convert to LAB for brightness/contrast analysis
+            lab = cv2.cvtColor(current, cv2.COLOR_BGR2LAB)
+            l, a, b_ch = cv2.split(lab)
+            
+            mean_l = np.mean(l)
+            std_l = np.std(l)
+            
+            # Use CLAHE to dynamically balance local contrast
+            # We always apply at least a mild CLAHE (1.2) so it looks "enhanced"
+            # If it's dark or low contrast, we bump it to 2.0
+            is_dark = mean_l < 90
+            low_contrast = std_l < 45
+            clip_limit = 2.0 if (is_dark or low_contrast) else 1.2
+            
+            clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=(8, 8))
+            l = clahe.apply(l)
+            
+            # Lightness boost for dark images
+            if is_dark:
+                boost = int((90 - mean_l) * 0.5)
+                l = cv2.add(l, min(40, boost))
+                
+            current = cv2.cvtColor(cv2.merge((l, a, b_ch)), cv2.COLOR_LAB2BGR)
+            
+            # Noise reduction to smooth CLAHE artifacts
+            current = cv2.bilateralFilter(current, d=5, sigmaColor=25, sigmaSpace=25)
+            
+            # Sharpening to give it some 'pop'
+            blur = cv2.GaussianBlur(current, (5, 5), 0)
+            current = cv2.addWeighted(current, 1.4, blur, -0.4, 0)
+
 
         # Resolution Resizing
         res = config.get("resolution", "720p")
@@ -150,17 +177,51 @@ class VideoProcessor:
         return current
 
     def get_frame(self):
-        if not self.cap or not self.cap.isOpened():
-            return None, None, None
-            
-        ret, frame = self.cap.read()
-        if not ret:
-            return None, None, None
+        if self.mode == "video":
+            if not self.cap or not self.cap.isOpened():
+                return None, None, None
+                
+            ret, frame = self.cap.read()
+            if not ret:
+                return None, None, None
+        else:
+            if self.static_image is None:
+                return None, None, None
+            frame = self.static_image.copy()
+            # Prevent 100% CPU usage in image mode when streaming frames
+            time.sleep(0.033)
             
         original = frame.copy()
         proc1 = self.apply_filters(frame.copy(), self.configs["processed_1"])
         proc2 = self.apply_filters(frame.copy(), self.configs["processed_2"])
         
         return original, proc1, proc2
+
+    def capture_webcam_image(self):
+        if self.cap and self.cap.isOpened():
+            ret, frame = self.cap.read()
+            if ret:
+                self.static_image = frame
+                self.mode = "image"
+                return True
+        return False
+        
+    def set_upload_image(self, file_bytes):
+        np_arr = np.frombuffer(file_bytes, np.uint8)
+        img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+        if img is not None:
+            self.static_image = img
+            self.mode = "image"
+            return True
+        return False
+        
+    def set_video_mode(self):
+        self.mode = "video"
+        self.static_image = None
+        
+        # Flush the buffer to catch up to real-time rather than processing delayed frames
+        if self.cap and self.cap.isOpened():
+            for _ in range(5):
+                self.cap.grab()
 
 processor = VideoProcessor()
